@@ -2,6 +2,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 
 from app.ingestion.pdf_loader import extract_pages
 from app.rag.store import add_document, search
+from app.rag.answer import answer_question
 
 app = FastAPI(title="QueryPilot AI")
 
@@ -36,3 +37,7 @@ def upload_document(file: UploadFile = File(...)):
 @app.get("/search")
 def search_documents(q: str):
     return search(q)
+
+@app.post("/chat")
+def chat(question: str):
+    return answer_question(question)
