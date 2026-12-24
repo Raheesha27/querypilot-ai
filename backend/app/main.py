@@ -1,6 +1,6 @@
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
-from app.agent.graph import run_agent
+from app.agent.graph import review_report, run_agent
 from app.ingestion.pdf_loader import extract_pages
 from app.rag.store import add_document, search
 
@@ -42,3 +42,10 @@ def chat(question: str):
     except Exception as error:
         print("Chat failed:", repr(error))
         raise HTTPException(503, "The request failed. Please try again.")
+
+@app.post("/reports/{approval_id}/review")
+def review(approval_id: str, approve: bool):
+    result = review_report(approval_id, approve)
+    if result is None:
+        raise HTTPException(404, "No pending report with that ID")
+    return result

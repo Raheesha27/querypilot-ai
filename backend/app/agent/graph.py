@@ -1,7 +1,11 @@
 from typing import TypedDict
+from uuid import uuid4
 
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 
+from app.db.reports import save_report
 from app.rag.answer import llm
 from app.rag.store import search
 
@@ -11,6 +15,8 @@ class State(TypedDict):
     intent: str
     chunks: list
     answer: str
+    status: str
+    report_id: int
 
 
 def context(state):
@@ -55,19 +61,42 @@ def not_found(state):
     return {"answer": "I couldn't find that in the uploaded documents."}
 
 
+def after_generate(state):
+    return "approval" if state["intent"] == "report" else END
+
+
+def approval(state):
+    if not interrupt("Approve this report?"):
+        return {"status": "rejected"}
+    report_id = save_report(state["question"], state["answer"])
+    return {"status": "saved", "report_id": report_id}
+
+
 builder = StateGraph(State)
-builder.add_node("classify", classify)
-builder.add_node("retrieve", retrieve)
-builder.add_node("generate", generate)
-builder.add_node("not_found", not_found)
+for node in (classify, retrieve, generate, not_found, approval):
+    builder.add_node(node.__name__, node)
 builder.add_edge(START, "classify")
 builder.add_edge("classify", "retrieve")
 builder.add_conditional_edges("retrieve", check_evidence, ["generate", "not_found"])
-builder.add_edge("generate", END)
+builder.add_conditional_edges("generate", after_generate, ["approval", END])
 builder.add_edge("not_found", END)
-agent = builder.compile()
+builder.add_edge("approval", END)
+agent = builder.compile(checkpointer=InMemorySaver())
 
 
 def run_agent(question):
-    result = agent.invoke({"question": question})
-    return {"intent": result["intent"], "answer": result["answer"]}
+    approval_id = str(uuid4())
+    config = {"configurable": {"thread_id": approval_id}}
+    result = agent.invoke({"question": question}, config)
+    response = {"intent": result["intent"], "answer": result["answer"]}
+    if "__interrupt__" in result:
+        response.update(status="pending", approval_id=approval_id)
+    return response
+
+
+def review_report(approval_id, approve):
+    config = {"configurable": {"thread_id": approval_id}}
+    if not agent.get_state(config).next:
+        return None
+    result = agent.invoke(Command(resume=approve), config)
+    return {"status": result["status"], "report_id": result.get("report_id")}
