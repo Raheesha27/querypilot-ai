@@ -4,7 +4,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from app.rag.store import search
 
 load_dotenv()
-llm = ChatGoogleGenerativeAI(model="gemini-3.8-flash")
+llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", timeout=120, max_retries=2)
 
 
 def answer_question(question):
