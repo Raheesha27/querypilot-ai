@@ -40,4 +40,8 @@ def search_documents(q: str):
 
 @app.post("/chat")
 def chat(question: str):
-    return answer_question(question)
+    try:
+        return answer_question(question)
+    except Exception as error:
+        print("Chat failed:", repr(error))
+        raise HTTPException(503, "The AI service is unavailable. Please try again.")
