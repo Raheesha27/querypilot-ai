@@ -7,8 +7,7 @@ from langgraph.types import Command, interrupt
 
 from app.db.reports import save_report
 from app.rag.answer import llm
-from app.rag.store import search
-
+from app.rag.store import search_with_context
 
 class State(TypedDict):
     question: str
@@ -31,8 +30,8 @@ def classify(state):
 
 
 def retrieve(state):
-    limit = 12 if state["intent"] == "report" else 4
-    return {"chunks": search(state["question"], limit=limit)}
+    limit = 6 if state["intent"] == "report" else 4
+    return {"chunks": search_with_context(state["question"], limit)}
 
 
 def check_evidence(state):
@@ -46,12 +45,15 @@ def check_evidence(state):
 
 def generate(state):
     task = (
-        "Write a short report with headings."
+        "Write a detailed report with an introduction, several headed sections "
+        "and a conclusion."
         if state["intent"] == "report"
-        else "Answer the question."
+        else "Answer in detail: give the direct answer first, then explain it "
+        "with supporting points and examples."
     )
     prompt = (
-        f"{task} Use only the context and cite facts as [file, page].\n\n"
+        f"{task} Use only the context and cite facts as [file, page]. "
+        "Don't add anything the context doesn't support.\n\n"
         f"Context:\n{context(state)}\n\nRequest: {state['question']}"
     )
     return {"answer": llm.invoke(prompt).text}

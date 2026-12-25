@@ -9,7 +9,7 @@ load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 def save_report(question, content):
     with psycopg.connect(
-        host="127.0.0.1", port=5432, dbname="querypilot",
+        host=os.getenv("POSTGRES_HOST", "127.0.0.1"), port=5432, dbname="querypilot",
         user="postgres", password=os.environ["POSTGRES_PASSWORD"],
     ) as conn:
         conn.execute(

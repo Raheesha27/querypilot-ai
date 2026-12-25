@@ -22,7 +22,7 @@ def add_document(filename, pages):
             points.append(models.PointStruct(
                 id=str(uuid.uuid5(uuid.NAMESPACE_URL, key)),
                 vector=model.encode(chunk).tolist(),
-                payload={"file": filename, "page": page["page"], "text": chunk},
+                payload={"file": filename, "page": page["page"], "chunk": i, "text": chunk},
             ))
     if points:
         client.upsert("docs", points)
@@ -31,3 +31,18 @@ def add_document(filename, pages):
 def search(query, limit=4):
     result = client.query_points("docs", query=model.encode(query).tolist(), limit=limit)
     return [point.payload for point in result.points]
+def search_with_context(query, limit=4):
+    pages = set()
+    for hit in search(query, limit):
+        pages.add((hit["file"], hit["page"]))
+        pages.add((hit["file"], hit["page"] + 1))
+
+    chunks = []
+    for file, page in sorted(pages):
+        match = models.Filter(must=[
+            models.FieldCondition(key="file", match=models.MatchValue(value=file)),
+            models.FieldCondition(key="page", match=models.MatchValue(value=page)),
+        ])
+        points, _ = client.scroll("docs", scroll_filter=match, limit=50)
+        chunks += sorted((p.payload for p in points), key=lambda c: c.get("chunk", 0))
+    return chunks
